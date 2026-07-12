@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -10,6 +11,7 @@ from .models import DailyCandle, Instrument
 from .okx import OkxPublicClient
 
 Condition = Callable[[list[DailyCandle]], bool]
+LOGGER = logging.getLogger(__name__)
 
 
 def default_consolidation_condition(_: list[DailyCandle]) -> bool:
@@ -49,11 +51,19 @@ class OkxDailyScreener:
 
     def run(self, inst_types: Iterable[str] = ("SWAP", "FUTURES")) -> list[ScreenerResult]:
         results: list[ScreenerResult] = []
-        for instrument in self.client.list_contract_instruments(inst_types):
-            candles = self.client.get_daily_candles(instrument.inst_id, self.candle_limit)
+        instruments = self.client.list_contract_instruments(inst_types)
+        LOGGER.info("found %d live contracts", len(instruments))
+        for index, instrument in enumerate(instruments, start=1):
+            try:
+                candles = self.client.get_daily_candles(instrument.inst_id, self.candle_limit)
+            except Exception:
+                LOGGER.exception("failed to fetch candles for %s; continuing", instrument.inst_id)
+                continue
             matched = bool(candles and self.condition(candles))
             results.append(build_result(instrument, candles, matched))
             self.client.throttle(self.request_interval_seconds)
+            if index % 50 == 0 or index == len(instruments):
+                LOGGER.info("processed %d/%d contracts", index, len(instruments))
         return results
 
     def run_and_save(self, output_dir: str | Path, inst_types: Iterable[str] = ("SWAP", "FUTURES")) -> Path:
