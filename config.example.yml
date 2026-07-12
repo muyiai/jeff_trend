@@ -1,0 +1,13 @@
+# Output CSV directory. A dated file is created on every successful run.
+output_dir: data/screens
+
+# Daily schedule for `jeff-trend schedule`.
+timezone: UTC
+run_time: "00:30"
+
+# OKX contract universe and daily k-line settings.
+inst_types:
+  - SWAP
+  - FUTURES
+candle_limit: 120
+request_interval_seconds: 0.12
